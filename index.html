@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carlos Liquor — Stocktake & Profit Manager</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --accent: #10b981;
+      --gold: #fbbf24;
+      --warn: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 115px; }
+
+    header {
+      background: #020617; padding: 14px 16px; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    header h1 { font-size: 1.2rem; color: var(--gold); letter-spacing: 0.5px; }
+    .motto { font-size: 0.82rem; color: var(--accent); font-weight: 600; font-style: italic; margin-top: 2px; }
+    .sub-tool { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+    /* Live Sticky Totals Bar */
+    .totals-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      background: var(--surface); padding: 10px 12px; border-bottom: 1px solid var(--border);
+      position: sticky; top: 72px; z-index: 19;
+    }
+    .total-box { background: var(--bg); padding: 8px; border-radius: 8px; text-align: center; border: 1px solid var(--border); }
+    .total-box span { display: block; font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+    .total-box strong { font-size: 1rem; color: var(--text); }
+    .total-box.money strong { color: var(--accent); }
+
+    .container { max-width: 600px; margin: 0 auto; padding: 12px; }
+
+    .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    button {
+      border: none; border-radius: 8px; padding: 10px 12px; font-weight: 700;
+      font-size: 0.82rem; cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #022c22; flex: 1; }
+    .btn-warn { background: var(--warn); color: #1c1917; }
+    .btn-dark { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+
+    /* Product Card */
+    .item-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 10px;
+    }
+    .item-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .item-name { font-weight: 700; font-size: 1rem; }
+    .price-tag { font-size: 0.78rem; color: var(--muted); }
+
+    .grid-inputs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+    .field label { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
+    .field input {
+      width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: #fff; font-size: 0.95rem; font-weight: 600;
+    }
+    .field input:focus { outline: none; border-color: var(--accent); }
+
+    .item-summary {
+      display: flex; justify-content: space-between; background: var(--bg);
+      padding: 8px 10px; border-radius: 8px; font-size: 0.82rem;
+    }
+    .item-summary span b { color: var(--accent); }
+
+    /* Edit Prices Drawer */
+    .price-edit {
+      display: none; grid-template-columns: repeat(2, 1fr); gap: 8px;
+      margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);
+    }
+    .price-edit.open { display: grid; }
+
+    /* Designer Footer */
+    footer.designer-credit {
+      text-align: center; padding: 14px 10px; margin-top: 8px;
+      color: var(--muted); font-size: 0.78rem; border-top: 1px solid var(--border);
+    }
+    footer.designer-credit strong { color: var(--gold); }
+
+    /* Add Product Modal */
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+      z-index: 50; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; width: 100%; max-width: 400px;
+    }
+    .modal-box h3 { margin-bottom: 12px; color: var(--accent); }
+    .modal-box input {
+      width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: #fff;
+    }
+
+    /* Bottom Action Bar */
+    .bottom-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #020617;
+      border-top: 1px solid var(--border); padding: 10px 12px;
+      display: flex; gap: 8px; z-index: 30;
+    }
+    .btn-wa { background: #16a34a; color: #fff; flex: 1; }
+    .btn-pdf { background: #2563eb; color: #fff; flex: 1; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Carlos Liquor</h1>
+    <div class="motto">Drink Enjoy Relax</div>
+    <div class="sub-tool">Stocktake & Profit Manager (Units Only)</div>
+  </header>
+
+  <div class="totals-bar">
+    <div class="total-box">
+      <span>Units Sold</span>
+      <strong id="grandUnits">0</strong>
+    </div>
+    <div class="total-box money">
+      <span>Money Expected</span>
+      <strong>$<span id="grandSales">0.00</span></strong>
+    </div>
+    <div class="total-box money">
+      <span>Net Profit</span>
+      <strong>$<span id="grandProfit">0.00</span></strong>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="toolbar">
+      <button class="btn-primary" onclick="openAddModal()">+ Add New Product</button>
+      <button class="btn-warn" onclick="resetCounts()">Reset Day (Zero Counts)</button>
+    </div>
+
+    <div id="productList"></div>
+
+    <footer class="designer-credit">
+      Designed by <strong>Carlos B Mandebvu</strong> • Tel/WhatsApp: <strong>0782148981</strong>
+    </footer>
+  </div>
+
+  <!-- Add New Product Modal -->
+  <div id="addModal" class="modal">
+    <div class="modal-box">
+      <h3>Add New Product</h3>
+      <input type="text" id="newName" placeholder="Product Name (e.g. Zambezi Pint)" />
+      <input type="number" step="0.01" id="newCost" placeholder="Wholesale Cost per Unit ($)" />
+      <input type="number" step="0.01" id="newSell" placeholder="Selling Price per Unit ($)" />
+      <div style="display:flex; gap:8px;">
+        <button class="btn-primary" onclick="saveNewProduct()">Save Product</button>
+        <button class="btn-dark" onclick="closeAddModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Export Bar -->
+  <div class="bottom-bar">
+    <button class="btn-pdf" onclick="exportPDF()">📄 Save PDF Report</button>
+    <button class="btn-wa" onclick="shareWhatsApp()">💬 Send via WhatsApp</button>
+  </div>
+
+  <script>
+    const DEFAULT_ITEMS = [
+      { id: 1, name: "Nyathi", cost: 0.80, sell: 1.00, open: "", left: "" },
+      { id: 2, name: "Super", cost: 0.85, sell: 1.00, open: "", left: "" },
+      { id: 3, name: "Two Keys 200ml", cost: 2.20, sell: 2.50, open: "", left: "" },
+      { id: 4, name: "Black Label Qot", cost: 2.30, sell: 2.50, open: "", left: "" },
+      { id: 5, name: "Castle Qot", cost: 2.30, sell: 2.50, open: "", left: "" },
+      { id: 6, name: "Black Label Pint", cost: 0.90, sell: 1.00, open: "", left: "" },
+      { id: 7, name: "Castle Pint", cost: 0.90, sell: 1.00, open: "", left: "" },
+      { id: 8, name: "Bhuru", cost: 0.85, sell: 1.00, open: "", left: "" },
+      { id: 9, name: "Power Plus", cost: 0.40, sell: 0.50, open: "", left: "" },
+      { id: 10, name: "Eight PM", cost: 2.30, sell: 2.50, open: "", left: "" },
+      { id: 11, name: "Hudson", cost: 2.20, sell: 2.50, open: "", left: "" },
+      { id: 12, name: "Magic Moment", cost: 2.30, sell: 2.50, open: "", left: "" },
+      { id: 13, name: "Dragon", cost: 0.85, sell: 1.00, open: "", left: "" },
+      { id: 14, name: "Switch", cost: 0.80, sell: 1.00, open: "", left: "" },
+      { id: 15, name: "Black Label Can 500ml", cost: 1.15, sell: 1.50, open: "", left: "" },
+      { id: 16, name: "Castle Can 500ml", cost: 1.15, sell: 1.50, open: "", left: "" }
+    ];
+
+    let items = JSON.parse(localStorage.getItem("carlos_liquor_stocktake_v1")) || DEFAULT_ITEMS;
+
+    function save() {
+      localStorage.setItem("carlos_liquor_stocktake_v1", JSON.stringify(items));
+    }
+
+    function calcRow(item) {
+      const openQty = parseFloat(item.open) || 0;
+      const leftQty = item.left === "" ? openQty : (parseFloat(item.left) || 0);
+      const sold = Math.max(0, openQty - leftQty);
+      const sales = sold * (parseFloat(item.sell) || 0);
+      const profit = sold * ((parseFloat(item.sell) || 0) - (parseFloat(item.cost) || 0));
+      return { openQty, leftQty, sold, sales, profit };
+    }
+
+    function render() {
+      const list = document.getElementById("productList");
+      list.innerHTML = "";
+
+      items.forEach((item, idx) => {
+        const { sold, sales, profit } = calcRow(item);
+        list.innerHTML += `
+          <div class="item-card">
+            <div class="item-top">
+              <div>
+                <div class="item-name">${item.name}</div>
+                <div class="price-tag">Cost: $${Number(item.cost).toFixed(2)} | Sell: $${Number(item.sell).toFixed(2)}</div>
+              </div>
+              <button class="btn-dark" style="padding:6px 10px; font-size:0.75rem;" onclick="togglePriceEdit(${idx})">Edit Prices</button>
+            </div>
+
+            <div class="grid-inputs">
+              <div class="field">
+                <label>Opening Stock (Units)</label>
+                <input type="number" inputmode="numeric" placeholder="0" value="${item.open}" oninput="updateField(${idx}, 'open', this.value)" />
+              </div>
+              <div class="field">
+                <label>Stock Left (Units)</label>
+                <input type="number" inputmode="numeric" placeholder="0" value="${item.left}" oninput="updateField(${idx}, 'left', this.value)" />
+              </div>
+            </div>
+
+            <div class="item-summary">
+              <span>Sold: <b id="sold-${idx}">${sold}</b></span>
+              <span>Cash: <b id="sales-${idx}">$${sales.toFixed(2)}</b></span>
+              <span>Profit: <b id="profit-${idx}">$${profit.toFixed(2)}</b></span>
+            </div>
+
+            <div id="edit-${idx}" class="price-edit">
+              <div class="field">
+                <label>Wholesale Cost ($)</label>
+                <input type="number" step="0.01" value="${item.cost}" oninput="updatePrice(${idx}, 'cost', this.value)" />
+              </div>
+              <div class="field">
+                <label>Selling Price ($)</label>
+                <input type="number" step="0.01" value="${item.sell}" oninput="updatePrice(${idx}, 'sell', this.value)" />
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      updateGrandTotals();
+    }
+
+    function updateField(idx, key, val) {
+      items[idx][key] = val;
+      save();
+      const { sold, sales, profit } = calcRow(items[idx]);
+      document.getElementById(`sold-${idx}`).innerText = sold;
+      document.getElementById(`sales-${idx}`).innerText = `$${sales.toFixed(2)}`;
+      document.getElementById(`profit-${idx}`).innerText = `$${profit.toFixed(2)}`;
+      updateGrandTotals();
+    }
+
+    function updatePrice(idx, key, val) {
+      items[idx][key] = parseFloat(val) || 0;
+      save();
+      render();
+    }
+
+    function togglePriceEdit(idx) {
+      document.getElementById(`edit-${idx}`).classList.toggle("open");
+    }
+
+    function updateGrandTotals() {
+      let totalUnits = 0, totalSales = 0, totalProfit = 0;
+      items.forEach(item => {
+        const { sold, sales, profit } = calcRow(item);
+        totalUnits += sold;
+        totalSales += sales;
+        totalProfit += profit;
+      });
+      document.getElementById("grandUnits").innerText = totalUnits;
+      document.getElementById("grandSales").innerText = totalSales.toFixed(2);
+      document.getElementById("grandProfit").innerText = totalProfit.toFixed(2);
+    }
+
+    function resetCounts() {
+      if (!confirm("Reset all Opening Stock and Stock Left counts to blank for a new day?")) return;
+      items.forEach(i => { i.open = ""; i.left = ""; });
+      save();
+      render();
+    }
+
+    function openAddModal() { document.getElementById("addModal").classList.add("open"); }
+    function closeAddModal() { document.getElementById("addModal").classList.remove("open"); }
+
+    function saveNewProduct() {
+      const name = document.getElementById("newName").value.trim();
+      const cost = parseFloat(document.getElementById("newCost").value);
+      const sell = parseFloat(document.getElementById("newSell").value);
+      if (!name || isNaN(cost) || isNaN(sell)) return alert("Enter valid name, cost, and selling price.");
+
+      items.push({ id: Date.now(), name, cost, sell, open: "", left: "" });
+      save();
+      render();
+      document.getElementById("newName").value = "";
+      document.getElementById("newCost").value = "";
+      document.getElementById("newSell").value = "";
+      closeAddModal();
+    }
+
+    function exportPDF() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      const dateStr = new Date().toLocaleString();
+
+      doc.setFontSize(16);
+      doc.text("Carlos Liquor — Daily Stocktake Report", 14, 15);
+      doc.setFontSize(11);
+      doc.text("Drink Enjoy Relax", 14, 21);
+      doc.setFontSize(9);
+      doc.text(`Date: ${dateStr} | Designed by Carlos B Mandebvu (0782148981)`, 14, 27);
+
+      const rows = [];
+      let gUnits = 0, gSales = 0, gProfit = 0;
+
+      items.forEach(item => {
+        const { openQty, leftQty, sold, sales, profit } = calcRow(item);
+        if (openQty > 0 || sold > 0) {
+          rows.push([
+            item.name,
+            openQty,
+            leftQty,
+            sold,
+            `$${Number(item.sell).toFixed(2)}`,
+            `$${sales.toFixed(2)}`,
+            `$${profit.toFixed(2)}`
+          ]);
+          gUnits += sold;
+          gSales += sales;
+          gProfit += profit;
+        }
+      });
+
+      rows.push(["TOTAL", "-", "-", gUnits, "-", `$${gSales.toFixed(2)}`, `$${gProfit.toFixed(2)}`]);
+
+      doc.autoTable({
+        startY: 32,
+        head: [["Product", "Start", "Left", "Sold", "Price", "Cash Expected", "Net Profit"]],
+        body: rows,
+        theme: "grid",
+        headStyles: { fillColor: [16, 185, 129] }
+      });
+
+      doc.save(`Carlos_Liquor_Stocktake_${new Date().toISOString().slice(0,10)}.pdf`);
+    }
+
+    function shareWhatsApp() {
+      const dateStr = new Date().toLocaleDateString();
+      let lines = [
+        `*CARLOS LIQUOR — DAILY STOCKTAKE (${dateStr})*`,
+        `_Drink Enjoy Relax_`,
+        ""
+      ];
+      let gUnits = 0, gSales = 0, gProfit = 0;
+
+      items.forEach(item => {
+        const { openQty, leftQty, sold, sales, profit } = calcRow(item);
+        if (openQty > 0 || sold > 0) {
+          lines.push(`• *${item.name}*: Start ${openQty} | Left ${leftQty} | Sold *${sold}* = *$${sales.toFixed(2)}*`);
+          gUnits += sold;
+          gSales += sales;
+          gProfit += profit;
+        }
+      });
+
+      lines.push("");
+      lines.push(`*Total Units Sold:* ${gUnits}`);
+      lines.push(`*Total Money Expected:* $${gSales.toFixed(2)}`);
+      lines.push(`*Total Net Profit:* $${gProfit.toFixed(2)}`);
+      lines.push("");
+      lines.push(`_Designed by Carlos B Mandebvu • 0782148981_`);
+
+      const url = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+      window.open(url, "_blank");
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
+
+    render();
+  </script>
+</body>
+</html>
