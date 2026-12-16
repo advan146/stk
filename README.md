@@ -1,0 +1,2 @@
+# stk
+stock taking daily
